@@ -1,0 +1,28 @@
+# Gradle / Kotlin build output and caches
+.gradle/
+.kotlin/
+/build
+/captures
+.externalNativeBuild
+.cxx
+
+# Machine-specific SDK path
+local.properties
+
+# Android Studio / IntelliJ
+*.iml
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+/.idea/deploymentTargetSelector.xml
+/.idea/deviceManager.xml
+
+# Signing keys
+*.jks
+*.keystore
+
+# OS files
+.DS_Store
