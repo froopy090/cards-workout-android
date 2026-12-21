@@ -1,6 +1,9 @@
 package com.example.cardsworkout.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,7 +19,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -30,17 +36,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.example.cardsworkout.model.DeckConfig
+import com.example.cardsworkout.model.Preset
+import java.time.LocalDate
 
 @Composable
 fun SetupScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
     val config = vm.config
     var showAddDialog by remember { mutableStateOf(false) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<Preset?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> uri?.let(vm::exportTo) }
+    // Any type: file managers don't agree on a MIME type for .json, and the content is checked on import.
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let(vm::importFrom) }
 
     Column(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -48,6 +67,16 @@ fun SetupScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Cards Workout",
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedButton(onClick = vm::showStats) { Text("Progress") }
+                }
+            }
             item { SectionTitle("Exercises") }
             if (config.exercises.isEmpty()) {
                 item {
@@ -140,7 +169,10 @@ fun SetupScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
                             )
                         }
                         TextButton(onClick = { vm.loadPreset(preset) }) { Text("Load") }
-                        TextButton(onClick = { vm.deletePreset(preset) }) { Text("Delete") }
+                        PresetMenu(
+                            onRename = { renaming = preset },
+                            onDelete = { vm.deletePreset(preset) },
+                        )
                     }
                 }
             }
@@ -150,6 +182,29 @@ fun SetupScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
                     enabled = config.exercises.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Save current deck as preset") }
+            }
+
+            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+            item { SectionTitle("Backup") }
+            item {
+                Text(
+                    "Save your presets, deck setup and workout history to a file, or restore them from one. " +
+                        "Importing adds to what's already here.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { exportLauncher.launch("cards-workout-backup-${LocalDate.now()}.json") },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Export data") }
+                    OutlinedButton(
+                        onClick = { importLauncher.launch(arrayOf("*/*")) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Import data") }
+                }
             }
         }
 
@@ -186,6 +241,17 @@ fun SetupScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
             onDismiss = { showSavePresetDialog = false },
         )
     }
+    renaming?.let { preset ->
+        TextInputDialog(
+            title = "Rename preset",
+            label = "Preset name",
+            confirmText = "Rename",
+            initialText = preset.name,
+            error = { vm.presetRenameError(preset, it) },
+            onConfirm = { vm.renamePreset(preset, it); renaming = null },
+            onDismiss = { renaming = null },
+        )
+    }
 }
 
 private fun presetSummary(config: DeckConfig): String {
@@ -193,6 +259,20 @@ private fun presetSummary(config: DeckConfig): String {
         .entries.joinToString(", ") { (name, n) -> if (n > 1) "$name ×$n" else name }
     val jokers = if (config.jokersEnabled) " · ${config.jokerCount} jokers" else ""
     return "$counts · ${config.totalCards} cards · Ace ${config.aceValue}$jokers"
+}
+
+@Composable
+private fun PresetMenu(onRename: () -> Unit, onDelete: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Text("⋮", style = MaterialTheme.typography.titleLarge)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text("Rename") }, onClick = { expanded = false; onRename() })
+            DropdownMenuItem(text = { Text("Delete") }, onClick = { expanded = false; onDelete() })
+        }
+    }
 }
 
 @Composable
@@ -225,8 +305,12 @@ private fun TextInputDialog(
     confirmText: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    initialText: String = "",
+    /** Returns an error to show under the field, or null if the text is fine. */
+    error: (String) -> String? = { null },
 ) {
-    var text by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length))) }
+    val errorText = error(text.text)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -236,6 +320,8 @@ private fun TextInputDialog(
                 onValueChange = { text = it },
                 label = { Text(label) },
                 singleLine = true,
+                isError = errorText != null,
+                supportingText = errorText?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Words,
                     imeAction = ImeAction.Done,
@@ -243,7 +329,10 @@ private fun TextInputDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) { Text(confirmText) }
+            TextButton(
+                onClick = { onConfirm(text.text) },
+                enabled = text.text.isNotBlank() && errorText == null,
+            ) { Text(confirmText) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

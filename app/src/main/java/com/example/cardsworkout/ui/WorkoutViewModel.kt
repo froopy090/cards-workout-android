@@ -1,26 +1,43 @@
 package com.example.cardsworkout.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
-import com.example.cardsworkout.data.DeckStorage
+import androidx.lifecycle.viewModelScope
+import com.example.cardsworkout.data.AppData
+import com.example.cardsworkout.data.AppStorage
+import com.example.cardsworkout.data.Backup
+import com.example.cardsworkout.data.BackupException
 import com.example.cardsworkout.model.Card
 import com.example.cardsworkout.model.DeckConfig
 import com.example.cardsworkout.model.Preset
+import com.example.cardsworkout.model.WorkoutSession
 import com.example.cardsworkout.model.buildDeck
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.time.LocalDate
 
-enum class Screen { Setup, Draw }
+enum class Screen { Setup, Draw, Stats }
 
 class WorkoutViewModel(application: Application) : AndroidViewModel(application) {
-    private val storage = DeckStorage(application)
+    private val storage = AppStorage(application)
 
     var config by mutableStateOf(storage.loadCurrent())
         private set
     var presets by mutableStateOf(storage.loadPresets())
         private set
+    /** Finished workouts. A workout left in progress when the app was killed is added here on launch. */
+    var workouts by mutableStateOf(storage.finishActiveWorkout())
+        private set
     var screen by mutableStateOf(Screen.Setup)
+        private set
+    /** A one-off message for a snackbar; the UI calls [messageShown] once it is displayed. */
+    var message by mutableStateOf<String?>(null)
         private set
 
     /** Cards still face down. */
@@ -33,6 +50,9 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     /** True once the user taps past the last card. */
     var finished by mutableStateOf(false)
         private set
+
+    /** Cards completed in this deck so far; null until the first one. */
+    private var activeWorkout: WorkoutSession? = null
 
     private fun updateConfig(newConfig: DeckConfig) {
         config = newConfig
@@ -59,10 +79,31 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         if (trimmed.isNotEmpty()) presets = storage.savePreset(Preset(trimmed, config))
     }
 
+    /** Error text for renaming [preset] to [newName], or null if the name is fine. */
+    fun presetRenameError(preset: Preset, newName: String): String? {
+        val trimmed = newName.trim()
+        return if (trimmed != preset.name && presets.any { it.name == trimmed }) "A preset with this name already exists"
+        else null
+    }
+
+    fun renamePreset(preset: Preset, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty() || trimmed == preset.name || presetRenameError(preset, trimmed) != null) return
+        presets = storage.renamePreset(preset.name, trimmed)
+    }
+
     fun loadPreset(preset: Preset) = updateConfig(preset.config)
 
     fun deletePreset(preset: Preset) {
         presets = storage.deletePreset(preset.name)
+    }
+
+    fun showStats() {
+        screen = Screen.Stats
+    }
+
+    fun closeStats() {
+        screen = Screen.Setup
     }
 
     fun startDeck() {
@@ -74,26 +115,92 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     fun reshuffle() = shuffleNewDeck()
 
     private fun shuffleNewDeck() {
+        finishWorkout()
         drawPile = buildDeck(config)
         deckSize = drawPile.size
         currentCard = null
         finished = false
     }
 
+    /** Tapping the card means the face-up one is done; then the next one is turned over. */
     fun draw() {
+        if (finished) return
+        recordCompleted(currentCard)
         val pile = drawPile
         if (pile.isEmpty()) {
             finished = true
+            finishWorkout()
             return
         }
         currentCard = pile.first()
         drawPile = pile.drop(1)
     }
 
+    /** Ending early does not count the card still showing: it hasn't been tapped past. */
     fun endWorkout() {
+        finishWorkout()
         screen = Screen.Setup
         drawPile = emptyList()
         currentCard = null
         finished = false
     }
+
+    private fun recordCompleted(card: Card?) {
+        if (card !is Card.Exercise) return
+        val session = activeWorkout ?: WorkoutSession(id = System.currentTimeMillis(), date = LocalDate.now())
+        activeWorkout = session.plus(card).also(storage::saveActiveWorkout)
+    }
+
+    private fun finishWorkout() {
+        if (activeWorkout == null) return
+        activeWorkout = null
+        workouts = storage.finishActiveWorkout()
+    }
+
+    fun exportTo(uri: Uri) {
+        val text = Backup.encode(storage.loadAll())
+        viewModelScope.launch {
+            message = try {
+                withContext(Dispatchers.IO) {
+                    val out = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+                        ?: throw IOException("Couldn't open file")
+                    out.bufferedWriter().use { it.write(text) }
+                }
+                "Exported ${presets.size.plural("preset")} and ${workouts.size.plural("workout")}"
+            } catch (e: IOException) {
+                "Export failed: ${e.message}"
+            }
+        }
+    }
+
+    fun importFrom(uri: Uri) {
+        viewModelScope.launch {
+            message = try {
+                val text = withContext(Dispatchers.IO) {
+                    val input = getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?: throw IOException("Couldn't open file")
+                    input.bufferedReader().use { it.readText() }
+                }
+                val imported = Backup.decode(text)
+                applyData(storage.import(imported))
+                "Imported ${imported.presets.size.plural("preset")} and ${imported.workouts.size.plural("workout")}"
+            } catch (e: BackupException) {
+                e.message
+            } catch (e: IOException) {
+                "Import failed: ${e.message}"
+            }
+        }
+    }
+
+    private fun applyData(data: AppData) {
+        config = data.currentConfig
+        presets = data.presets
+        workouts = data.workouts
+    }
+
+    fun messageShown() {
+        message = null
+    }
 }
+
+private fun Int.plural(noun: String) = if (this == 1) "1 $noun" else "$this ${noun}s"
