@@ -63,6 +63,11 @@ class AppStorage(context: Context) {
         prefs.edit { putString(KEY_ACTIVE_WORKOUT, workoutToJson(session).toString()) }
     }
 
+    /** Drops the workout in progress without adding it to the history. */
+    fun discardActiveWorkout() {
+        prefs.edit { remove(KEY_ACTIVE_WORKOUT) }
+    }
+
     /** Moves the workout in progress, if any, into the history. Returns the history. */
     fun finishActiveWorkout(): List<WorkoutSession> {
         val active = prefs.getString(KEY_ACTIVE_WORKOUT, null)
@@ -80,12 +85,18 @@ class AppStorage(context: Context) {
 
     fun loadAll() = AppData(loadCurrent(), loadPresets(), loadWorkouts())
 
-    /** Merges a backup into what is saved here. Returns everything now saved. */
-    fun import(imported: AppData): AppData {
-        val merged = loadAll().merge(imported)
-        saveCurrent(merged.currentConfig)
-        writePresets(merged.presets)
-        writeWorkouts(merged.workouts)
+    /** Replaces everything saved here with [data], e.g. from a backup. Returns everything now saved. */
+    fun replaceAll(data: AppData): AppData {
+        prefs.edit { remove(KEY_ACTIVE_WORKOUT) }
+        saveCurrent(data.currentConfig)
+        writePresets(data.presets)
+        writeWorkouts(data.workouts)
+        return loadAll()
+    }
+
+    /** Deletes the deck setup, presets and workout history. Returns what is left: the defaults. */
+    fun deleteAll(): AppData {
+        prefs.edit { clear() }
         return loadAll()
     }
 

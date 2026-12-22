@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,7 +32,7 @@ import com.example.cardsworkout.model.Card
 
 @Composable
 fun DrawScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
-    BackHandler(onBack = vm::endWorkout)
+    BackHandler(onBack = vm::requestEndWorkout)
 
     val remaining = vm.drawPile.size
 
@@ -48,7 +49,7 @@ fun DrawScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
                 "$remaining of ${vm.deckSize} cards left",
                 style = MaterialTheme.typography.titleMedium,
             )
-            TextButton(onClick = vm::endWorkout) { Text("End workout") }
+            TextButton(onClick = vm::requestEndWorkout) { Text("End workout") }
         }
 
         Box(
@@ -62,6 +63,30 @@ fun DrawScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
             }
         }
     }
+
+    if (vm.confirmingEarlyEnd) EarlyEndDialog(vm)
+}
+
+@Composable
+private fun EarlyEndDialog(vm: WorkoutViewModel) {
+    val cards = vm.completedCards
+    AlertDialog(
+        onDismissRequest = vm::cancelEndWorkout,
+        title = { Text("End workout early?") },
+        text = {
+            Text(
+                "You've completed ${if (cards == 1) "1 card" else "$cards cards"} of this deck. " +
+                    "Track them in your progress? Cards you haven't finished won't count.",
+            )
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = { vm.endWorkout(save = false) }) { Text("Don't track") }
+                TextButton(onClick = { vm.endWorkout(save = true) }) { Text("Track") }
+            }
+        },
+        dismissButton = { TextButton(onClick = vm::cancelEndWorkout) { Text("Keep going") } },
+    )
 }
 
 /** Shows the last drawn card face up, or the face-down deck before the first draw. Tap to draw. */
@@ -144,7 +169,7 @@ private fun FinishedPanel(vm: WorkoutViewModel) {
         Spacer(Modifier.height(24.dp))
         Button(onClick = vm::reshuffle, modifier = Modifier.fillMaxWidth(0.7f)) { Text("Reshuffle") }
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = vm::endWorkout, modifier = Modifier.fillMaxWidth(0.7f)) {
+        OutlinedButton(onClick = { vm.endWorkout(save = true) }, modifier = Modifier.fillMaxWidth(0.7f)) {
             Text("Back to setup")
         }
     }

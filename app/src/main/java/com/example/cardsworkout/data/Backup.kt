@@ -11,25 +11,12 @@ import java.time.LocalDate
 
 /**
  * Everything the app saves. Export writes all of it to one JSON file and import reads it back,
- * so any new saved data must be added here, to [Backup.encode] and [Backup.decode], and to [merge].
+ * replacing everything saved, so any new saved data must be added here and to [Backup.encode] and [Backup.decode].
  */
 data class AppData(
     val currentConfig: DeckConfig = DeckConfig(),
     val presets: List<Preset> = emptyList(),
     val workouts: List<WorkoutSession> = emptyList(),
-)
-
-/**
- * Restoring a backup adds to what is already here instead of wiping it, so importing the same file twice is
- * harmless: presets and workouts from [imported] are added, replacing ones with the same name or id.
- * The current deck setup is taken from the backup.
- */
-fun AppData.merge(imported: AppData) = AppData(
-    currentConfig = imported.currentConfig,
-    presets = (presets.filterNot { p -> imported.presets.any { it.name == p.name } } + imported.presets)
-        .sortedBy { it.name.lowercase() },
-    workouts = (workouts.filterNot { w -> imported.workouts.any { it.id == w.id } } + imported.workouts)
-        .sortedBy { it.id },
 )
 
 class BackupException(message: String) : Exception(message)

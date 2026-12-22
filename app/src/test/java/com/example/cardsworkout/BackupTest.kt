@@ -3,7 +3,6 @@ package com.example.cardsworkout
 import com.example.cardsworkout.data.AppData
 import com.example.cardsworkout.data.Backup
 import com.example.cardsworkout.data.BackupException
-import com.example.cardsworkout.data.merge
 import com.example.cardsworkout.model.DeckConfig
 import com.example.cardsworkout.model.Preset
 import com.example.cardsworkout.model.WorkoutSession
@@ -36,19 +35,5 @@ class BackupTest {
         assertThrows(BackupException::class.java) {
             Backup.decode("""{"format": "cards-workout-backup", "version": 1, "workouts": [{"id": 1}]}""")
         }
-    }
-
-    @Test
-    fun mergeAddsAndReplacesButKeepsTheRest() {
-        val local = AppData(
-            presets = listOf(Preset("Arms", DeckConfig(listOf("Curls"))), Preset("Legs", DeckConfig())),
-            workouts = listOf(WorkoutSession(5, LocalDate.of(2026, 12, 1))),
-        )
-        val merged = local.merge(data)
-        assertEquals(data.currentConfig, merged.currentConfig)
-        assertEquals(listOf("Arms", "Legs"), merged.presets.map { it.name })
-        assertEquals(data.presets.first(), merged.presets.last())
-        assertEquals(listOf(5L, 1_700_000_000_000), merged.workouts.map { it.id })
-        assertEquals(merged, merged.merge(data)) // importing twice changes nothing
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -52,6 +53,8 @@ fun SetupScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
     var showAddDialog by remember { mutableStateOf(false) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Preset?>(null) }
+    var confirmingImport by remember { mutableStateOf(false) }
+    var confirmingDelete by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
@@ -185,11 +188,11 @@ fun SetupScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
             }
 
             item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
-            item { SectionTitle("Backup") }
+            item { SectionTitle("Data") }
             item {
                 Text(
                     "Save your presets, deck setup and workout history to a file, or restore them from one. " +
-                        "Importing adds to what's already here.",
+                        "Importing replaces everything that's here now.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -201,10 +204,17 @@ fun SetupScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier.weight(1f),
                     ) { Text("Export data") }
                     OutlinedButton(
-                        onClick = { importLauncher.launch(arrayOf("*/*")) },
+                        onClick = { confirmingImport = true },
                         modifier = Modifier.weight(1f),
                     ) { Text("Import data") }
                 }
+            }
+            item {
+                OutlinedButton(
+                    onClick = { confirmingDelete = true },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Delete all data") }
             }
         }
 
@@ -239,6 +249,26 @@ fun SetupScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
             confirmText = "Save",
             onConfirm = { vm.savePreset(it); showSavePresetDialog = false },
             onDismiss = { showSavePresetDialog = false },
+        )
+    }
+    if (confirmingImport) {
+        ConfirmDialog(
+            title = "Import data?",
+            text = "Your current presets, deck setup and workout history will be replaced by the ones in the " +
+                "backup file. Export first if you want to keep them.",
+            confirmText = "Choose file",
+            onConfirm = { confirmingImport = false; importLauncher.launch(arrayOf("*/*")) },
+            onDismiss = { confirmingImport = false },
+        )
+    }
+    if (confirmingDelete) {
+        ConfirmDialog(
+            title = "Delete all data?",
+            text = "This deletes your presets, deck setup and all workout history. It can't be undone.",
+            confirmText = "Delete",
+            destructive = true,
+            onConfirm = { confirmingDelete = false; vm.deleteAllData() },
+            onDismiss = { confirmingDelete = false },
         )
     }
     renaming?.let { preset ->
@@ -295,6 +325,33 @@ private fun NumberField(label: String, value: Int, onValueChange: (Int) -> Unit)
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.width(200.dp),
+    )
+}
+
+@Composable
+private fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    destructive: Boolean = false,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = if (destructive) {
+                    ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                } else {
+                    ButtonDefaults.textButtonColors()
+                },
+            ) { Text(confirmText) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

@@ -50,6 +50,9 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     /** True once the user taps past the last card. */
     var finished by mutableStateOf(false)
         private set
+    /** True while asking whether a workout ended before the last card should be saved. */
+    var confirmingEarlyEnd by mutableStateOf(false)
+        private set
 
     /** Cards completed in this deck so far; null until the first one. */
     private var activeWorkout: WorkoutSession? = null
@@ -136,9 +139,29 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         drawPile = pile.drop(1)
     }
 
-    /** Ending early does not count the card still showing: it hasn't been tapped past. */
-    fun endWorkout() {
-        finishWorkout()
+    /** Exercise cards completed so far in the deck being drawn. */
+    val completedCards: Int get() = activeWorkout?.cards ?: 0
+
+    /**
+     * The End workout button and system back. Leaving before the deck is done asks whether to save the cards
+     * completed so far; with nothing completed there is nothing to ask about.
+     */
+    fun requestEndWorkout() {
+        if (!finished && activeWorkout != null) confirmingEarlyEnd = true
+        else endWorkout(save = true)
+    }
+
+    fun cancelEndWorkout() {
+        confirmingEarlyEnd = false
+    }
+
+    /**
+     * Leaves the deck. With [save] the cards completed so far go into the history, otherwise they are dropped.
+     * The card still showing never counts: it hasn't been tapped past.
+     */
+    fun endWorkout(save: Boolean) {
+        if (save) finishWorkout() else discardWorkout()
+        confirmingEarlyEnd = false
         screen = Screen.Setup
         drawPile = emptyList()
         currentCard = null
@@ -157,6 +180,17 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         workouts = storage.finishActiveWorkout()
     }
 
+    private fun discardWorkout() {
+        activeWorkout = null
+        storage.discardActiveWorkout()
+    }
+
+    /** Deletes the deck setup, presets and workout history. */
+    fun deleteAllData() {
+        applyData(storage.deleteAll())
+        message = "All data deleted"
+    }
+
     fun exportTo(uri: Uri) {
         val text = Backup.encode(storage.loadAll())
         viewModelScope.launch {
@@ -173,6 +207,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Replaces everything saved with the backup in [uri]. */
     fun importFrom(uri: Uri) {
         viewModelScope.launch {
             message = try {
@@ -182,7 +217,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                     input.bufferedReader().use { it.readText() }
                 }
                 val imported = Backup.decode(text)
-                applyData(storage.import(imported))
+                applyData(storage.replaceAll(imported))
                 "Imported ${imported.presets.size.plural("preset")} and ${imported.workouts.size.plural("workout")}"
             } catch (e: BackupException) {
                 e.message
