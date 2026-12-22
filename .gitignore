@@ -1,28 +1,37 @@
 # Gradle / Kotlin build output and caches
 .gradle/
 .kotlin/
-/build
+build/
 /captures
-.externalNativeBuild
-.cxx
+.externalNativeBuild/
+.cxx/
+
+# Build artifacts
+*.apk
+*.aab
+*.ap_
+*.dex
+/app/release/
+/app/debug/
 
 # Machine-specific SDK path
 local.properties
 
-# Android Studio / IntelliJ
+# Android Studio / IntelliJ (project setup comes from Gradle; .idea is regenerated on sync)
+.idea/
 *.iml
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-/.idea/deploymentTargetSelector.xml
-/.idea/deviceManager.xml
+.navigation/
 
-# Signing keys
+# Signing keys and secrets
 *.jks
 *.keystore
+keystore.properties
 
-# OS files
+# Logs, heap dumps
+*.log
+*.hprof
+
+# OS / editor files
 .DS_Store
+Thumbs.db
+.vscode/
