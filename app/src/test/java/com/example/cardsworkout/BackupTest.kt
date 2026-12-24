@@ -13,10 +13,14 @@ import java.time.LocalDate
 
 class BackupTest {
     private val data = AppData(
-        currentConfig = DeckConfig(listOf("Pushups", "Squats"), aceValue = 15, jokersEnabled = true, jokerCount = 3),
+        currentConfig = DeckConfig(listOf("Pushups", "Squats"), aceValue = 15),
         presets = listOf(Preset("Legs", DeckConfig(listOf("Squats", "Lunges")))),
         workouts = listOf(
             WorkoutSession(1_700_000_000_000, LocalDate.of(2026, 12, 20), mapOf("Pushups" to 42, "Squats" to 17), 6),
+            WorkoutSession(
+                1_700_000_100_000, LocalDate.of(2026, 12, 21), mapOf("Pushups" to 85), 13,
+                durationMillis = 754_000, deck = DeckConfig(listOf("Pushups"), aceValue = 15),
+            ),
         ),
     )
 

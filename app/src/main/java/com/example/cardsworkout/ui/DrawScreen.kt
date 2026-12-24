@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cardsworkout.model.Card
+import com.example.cardsworkout.model.formatDuration
 
 @Composable
 fun DrawScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
@@ -70,12 +71,13 @@ fun DrawScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun EarlyEndDialog(vm: WorkoutViewModel) {
     val cards = vm.completedCards
+    val time = vm.completedDurationMillis?.let { " in ${formatDuration(it)}" } ?: ""
     AlertDialog(
         onDismissRequest = vm::cancelEndWorkout,
         title = { Text("End workout early?") },
         text = {
             Text(
-                "You've completed ${if (cards == 1) "1 card" else "$cards cards"} of this deck. " +
+                "You've completed ${if (cards == 1) "1 card" else "$cards cards"} of this deck$time. " +
                     "Track them in your progress? Cards you haven't finished won't count.",
             )
         },
@@ -112,7 +114,7 @@ private fun FaceCard(card: Card?, isLast: Boolean, onClick: () -> Unit) {
                     modifier = Modifier.align(Alignment.Center),
                 )
 
-                is Card.Exercise -> {
+                else -> {
                     Text(
                         card.label,
                         style = MaterialTheme.typography.titleLarge,
@@ -126,22 +128,6 @@ private fun FaceCard(card: Card?, isLast: Boolean, onClick: () -> Unit) {
                         Text(
                             card.name,
                             style = MaterialTheme.typography.headlineMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    TapHint(isLast, Modifier.align(Alignment.BottomCenter))
-                }
-
-                Card.Rest -> {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text("REST", fontSize = 64.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Rest as long as you like",
-                            style = MaterialTheme.typography.titleMedium,
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -166,6 +152,10 @@ private fun TapHint(isLast: Boolean, modifier: Modifier) {
 private fun FinishedPanel(vm: WorkoutViewModel) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Deck complete!", style = MaterialTheme.typography.headlineLarge)
+        vm.finishedDurationMillis?.let {
+            Spacer(Modifier.height(8.dp))
+            Text("Time: ${formatDuration(it)}", style = MaterialTheme.typography.titleMedium)
+        }
         Spacer(Modifier.height(24.dp))
         Button(onClick = vm::reshuffle, modifier = Modifier.fillMaxWidth(0.7f)) { Text("Reshuffle") }
         Spacer(Modifier.height(8.dp))

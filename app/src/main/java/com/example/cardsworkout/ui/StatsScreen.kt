@@ -3,6 +3,7 @@ package com.example.cardsworkout.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,20 +32,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.cardsworkout.model.DeckStats
 import com.example.cardsworkout.model.ExerciseTotal
+import com.example.cardsworkout.model.deckKey
+import com.example.cardsworkout.model.deckStats
+import com.example.cardsworkout.model.exerciseSummary
 import com.example.cardsworkout.model.StatsPeriod
 import com.example.cardsworkout.model.currentStreak
 import com.example.cardsworkout.model.exerciseTotals
+import com.example.cardsworkout.model.formatDuration
 import com.example.cardsworkout.model.intensityLevel
 import com.example.cardsworkout.model.longestStreak
 import com.example.cardsworkout.model.periodStart
 import com.example.cardsworkout.model.repsByDay
+import com.example.cardsworkout.model.totalDurationMillis
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -55,7 +63,8 @@ import java.util.Locale
 
 @Composable
 fun StatsScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
-    BackHandler(onBack = vm::closeStats)
+    var openDeckKey by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = openDeckKey == null, onBack = vm::closeStats)
 
     val today = remember { LocalDate.now() }
     val firstDayOfWeek = remember { WeekFields.of(Locale.getDefault()).firstDayOfWeek }
@@ -67,6 +76,14 @@ fun StatsScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
     val from = periodStart(period, today, firstDayOfWeek)
     val periodWorkouts = workouts.filter { from == null || it.date >= from }
     val totals = remember(workouts, period) { exerciseTotals(workouts, from) }
+    val decks = remember(workouts) { deckStats(workouts) }
+    val presetNames = vm.presets.associate { deckKey(it.config) to it.name }
+    fun deckName(stats: DeckStats) = presetNames[stats.key] ?: exerciseSummary(stats.deck)
+
+    decks.firstOrNull { it.key == openDeckKey }?.let { open ->
+        DeckDetail(open, deckName(open), onBack = { openDeckKey = null }, modifier = modifier)
+        return
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -122,10 +139,14 @@ fun StatsScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
                 StatsPeriod.Year -> "This year"
                 StatsPeriod.All -> "All time"
             }
-            Text(
-                "$heading: ${count(periodWorkouts.size, "workout")} · ${totals.sumOf { it.reps }} reps",
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Text(heading, style = MaterialTheme.typography.titleMedium)
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Workouts", "${periodWorkouts.size}", Modifier.weight(1f))
+                StatTile("Reps", "${totals.sumOf { it.reps }}", Modifier.weight(1f))
+                StatTile("Time", formatDuration(totalDurationMillis(periodWorkouts)), Modifier.weight(1f))
+            }
         }
         if (totals.isEmpty()) {
             item {
@@ -139,6 +160,95 @@ fun StatsScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
         }
         val maxReps = totals.maxOfOrNull { it.reps } ?: 0
         items(totals, key = { it.name }) { ExerciseRow(it, maxReps) }
+
+        if (decks.isNotEmpty()) {
+            item { Spacer(Modifier.height(4.dp)) }
+            item { Text("Decks", style = MaterialTheme.typography.titleLarge) }
+            items(decks, key = { "deck:" + it.key }) { stats ->
+                DeckRow(stats, deckName(stats), onClick = { openDeckKey = stats.key })
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeckRow(stats: DeckStats, name: String, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium)
+                val best = stats.bestMillis?.let { " · best ${formatDuration(it)}" } ?: ""
+                Text(
+                    "${count(stats.completions, "completion")}$best",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text("›", style = MaterialTheme.typography.titleLarge)
+        }
+    }
+}
+
+/** One deck's times and every workout drawn from it. */
+@Composable
+private fun DeckDetail(stats: DeckStats, name: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    BackHandler(onBack = onBack)
+    val locale = Locale.getDefault()
+    val dateFormat = remember(locale) { DateTimeFormatter.ofPattern("EEE d MMM yyyy", locale) }
+    val best = stats.bestMillis
+    val bestId = stats.sessions.filter { it.completedDeck && it.durationMillis == best }.minOfOrNull { it.id }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = onBack) { Text("Back") }
+            }
+        }
+        item {
+            Text(
+                "${exerciseSummary(stats.deck)} · ${stats.deck.totalCards} cards · Ace ${stats.deck.aceValue}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Best time", best?.let(::formatDuration) ?: "–", Modifier.weight(1f))
+                StatTile("Average", stats.averageMillis?.let(::formatDuration) ?: "–", Modifier.weight(1f))
+                StatTile("Completed", "${stats.completions}", Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Workouts", "${stats.plays}", Modifier.weight(1f))
+                StatTile("Reps", "${stats.sessions.sumOf { it.totalReps }}", Modifier.weight(1f))
+                StatTile("Total time", formatDuration(stats.totalMillis), Modifier.weight(1f))
+            }
+        }
+        item { Text("History", style = MaterialTheme.typography.titleLarge) }
+        items(stats.sessions, key = { it.id }) { session ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(session.date.format(dateFormat), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (session.completedDeck) "Complete · ${session.totalReps} reps"
+                        else "Ended early · ${session.cards} of ${stats.deck.totalCards} cards · ${session.totalReps} reps",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    (session.durationMillis?.let(::formatDuration) ?: "–") + if (session.id == bestId) "  ★" else "",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (session.id == bestId) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                )
+            }
+        }
     }
 }
 

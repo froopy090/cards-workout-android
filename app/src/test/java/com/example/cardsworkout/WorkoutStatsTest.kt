@@ -4,7 +4,11 @@ import com.example.cardsworkout.model.Card
 import com.example.cardsworkout.model.ExerciseTotal
 import com.example.cardsworkout.model.StatsPeriod
 import com.example.cardsworkout.model.WorkoutSession
+import com.example.cardsworkout.model.DeckConfig
 import com.example.cardsworkout.model.currentStreak
+import com.example.cardsworkout.model.deckStats
+import com.example.cardsworkout.model.formatDuration
+import com.example.cardsworkout.model.totalDurationMillis
 import com.example.cardsworkout.model.exerciseTotals
 import com.example.cardsworkout.model.intensityLevel
 import com.example.cardsworkout.model.longestStreak
@@ -23,12 +27,51 @@ class WorkoutStatsTest {
     @Test
     fun sessionAddsUpCards() {
         val s = WorkoutSession(1, today)
-            .plus(Card.Exercise("Pushups", 10, "K"))
-            .plus(Card.Exercise("Pushups", 5, "5"))
-            .plus(Card.Exercise("Squats", 2, "2"))
+            .plus(Card("Pushups", 10, "K"))
+            .plus(Card("Pushups", 5, "5"))
+            .plus(Card("Squats", 2, "2"))
         assertEquals(mapOf("Pushups" to 15, "Squats" to 2), s.reps)
         assertEquals(3, s.cards)
         assertEquals(17, s.totalReps)
+    }
+
+    @Test
+    fun durationRunsFromStartToLastCompletedCard() {
+        val s = WorkoutSession(1_000, today)
+            .plus(Card("Pushups", 10, "K"), completedAt = 31_000)
+            .plus(Card("Pushups", 5, "5"), completedAt = 61_000)
+        assertEquals(60_000L, s.durationMillis)
+        assertEquals(null, WorkoutSession(1, today).durationMillis)
+    }
+
+    @Test
+    fun formatsDurations() {
+        assertEquals("0:00", formatDuration(0))
+        assertEquals("12:34", formatDuration(754_999))
+        assertEquals("1:02:03", formatDuration(3_723_000))
+    }
+
+    @Test
+    fun deckStatsGroupDecksAndOnlyCountFullDecksForBest() {
+        val legs = DeckConfig(listOf("Squats"))
+        val sessions = listOf(
+            WorkoutSession(1, day(-3), cards = 13, durationMillis = 600_000, deck = legs),
+            WorkoutSession(2, day(-2), cards = 13, durationMillis = 500_000, deck = legs.copy(listOf("squats"))),
+            WorkoutSession(3, day(-1), cards = 4, durationMillis = 100_000, deck = legs), // ended early
+            WorkoutSession(4, day(0), cards = 13, durationMillis = 400_000, deck = DeckConfig(listOf("Pushups"))),
+            WorkoutSession(5, day(0), cards = 13, durationMillis = 300_000), // saved before decks were recorded
+        )
+        val stats = deckStats(sessions)
+        assertEquals(2, stats.size)
+        assertEquals(listOf("Pushups"), stats[0].deck.exercises) // most recently played first
+        val squats = stats[1]
+        assertEquals(listOf(3L, 2L, 1L), squats.sessions.map { it.id })
+        assertEquals(3, squats.plays)
+        assertEquals(2, squats.completions)
+        assertEquals(500_000L, squats.bestMillis)
+        assertEquals(550_000L, squats.averageMillis)
+        assertEquals(1_200_000L, squats.totalMillis)
+        assertEquals(1_900_000L, totalDurationMillis(sessions))
     }
 
     @Test

@@ -27,7 +27,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +44,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.example.cardsworkout.model.DeckConfig
 import com.example.cardsworkout.model.Preset
+import com.example.cardsworkout.model.exerciseSummary
 import java.time.LocalDate
 
 @Composable
@@ -122,28 +122,6 @@ fun SetupScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
                     value = config.aceValue,
                     onValueChange = vm::setAceValue,
                 )
-            }
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Jokers (rest cards)", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Rest as long as you like when one is drawn",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = config.jokersEnabled, onCheckedChange = vm::setJokersEnabled)
-                }
-            }
-            if (config.jokersEnabled) {
-                item {
-                    NumberField(
-                        label = "Number of jokers",
-                        value = config.jokerCount,
-                        onValueChange = vm::setJokerCount,
-                    )
-                }
             }
 
             item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
@@ -285,10 +263,7 @@ fun SetupScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
 }
 
 private fun presetSummary(config: DeckConfig): String {
-    val counts = config.exercises.groupingBy { it }.eachCount()
-        .entries.joinToString(", ") { (name, n) -> if (n > 1) "$name ×$n" else name }
-    val jokers = if (config.jokersEnabled) " · ${config.jokerCount} jokers" else ""
-    return "$counts · ${config.totalCards} cards · Ace ${config.aceValue}$jokers"
+    return "${exerciseSummary(config)} · ${config.totalCards} cards · Ace ${config.aceValue}"
 }
 
 @Composable

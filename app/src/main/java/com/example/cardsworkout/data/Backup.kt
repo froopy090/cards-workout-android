@@ -61,8 +61,6 @@ object Backup {
 internal fun configToJson(config: DeckConfig): JSONObject = JSONObject()
     .put("exercises", JSONArray(config.exercises))
     .put("aceValue", config.aceValue)
-    .put("jokersEnabled", config.jokersEnabled)
-    .put("jokerCount", config.jokerCount)
 
 internal fun configFromJson(obj: JSONObject): DeckConfig {
     val exercises = obj.optJSONArray("exercises")
@@ -70,8 +68,6 @@ internal fun configFromJson(obj: JSONObject): DeckConfig {
         exercises = if (exercises == null) emptyList()
         else (0 until exercises.length()).map { exercises.getString(it) },
         aceValue = obj.optInt("aceValue", DeckConfig.DEFAULT_ACE_VALUE),
-        jokersEnabled = obj.optBoolean("jokersEnabled", false),
-        jokerCount = obj.optInt("jokerCount", DeckConfig.DEFAULT_JOKER_COUNT),
     )
 }
 
@@ -89,6 +85,8 @@ internal fun workoutToJson(session: WorkoutSession): JSONObject = JSONObject()
     .put("date", session.date.toString())
     .put("cards", session.cards)
     .put("reps", JSONObject().apply { session.reps.forEach { (name, reps) -> put(name, reps) } })
+    .apply { session.durationMillis?.let { put("durationMillis", it) } }
+    .apply { session.deck?.let { put("deck", configToJson(it)) } }
 
 internal fun workoutFromJson(obj: JSONObject): WorkoutSession {
     val reps = obj.getJSONObject("reps")
@@ -101,6 +99,8 @@ internal fun workoutFromJson(obj: JSONObject): WorkoutSession {
         },
         reps = reps.keys().asSequence().associateWith { reps.getInt(it) },
         cards = obj.optInt("cards", 0),
+        durationMillis = if (obj.has("durationMillis")) obj.getLong("durationMillis") else null,
+        deck = obj.optJSONObject("deck")?.let(::configFromJson),
     )
 }
 

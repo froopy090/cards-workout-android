@@ -20,7 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.time.LocalDate
+import java.time.Instant
+import java.time.ZoneId
 
 enum class Screen { Setup, Draw, Stats }
 
@@ -56,6 +57,13 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
 
     /** Cards completed in this deck so far; null until the first one. */
     private var activeWorkout: WorkoutSession? = null
+    /** When the first card of this deck was turned over, in epoch millis; null before that. */
+    private var deckStartedAt: Long? = null
+    /** The setup the deck being drawn was built from. */
+    private var deckConfig: DeckConfig? = null
+    /** How long the deck just finished took, shown on the Deck complete panel. */
+    var finishedDurationMillis by mutableStateOf<Long?>(null)
+        private set
 
     private fun updateConfig(newConfig: DeckConfig) {
         config = newConfig
@@ -72,10 +80,6 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setAceValue(value: Int) = updateConfig(config.copy(aceValue = value.coerceIn(1, 999)))
-
-    fun setJokersEnabled(enabled: Boolean) = updateConfig(config.copy(jokersEnabled = enabled))
-
-    fun setJokerCount(count: Int) = updateConfig(config.copy(jokerCount = count.coerceIn(0, 99)))
 
     fun savePreset(name: String) {
         val trimmed = name.trim()
@@ -119,10 +123,13 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
 
     private fun shuffleNewDeck() {
         finishWorkout()
+        deckConfig = config
         drawPile = buildDeck(config)
         deckSize = drawPile.size
         currentCard = null
         finished = false
+        deckStartedAt = null
+        finishedDurationMillis = null
     }
 
     /** Tapping the card means the face-up one is done; then the next one is turned over. */
@@ -132,9 +139,11 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         val pile = drawPile
         if (pile.isEmpty()) {
             finished = true
+            finishedDurationMillis = activeWorkout?.durationMillis
             finishWorkout()
             return
         }
+        if (deckStartedAt == null) deckStartedAt = System.currentTimeMillis()
         currentCard = pile.first()
         drawPile = pile.drop(1)
     }
@@ -166,12 +175,23 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         drawPile = emptyList()
         currentCard = null
         finished = false
+        deckStartedAt = null
+        finishedDurationMillis = null
     }
 
+    /** Time on the cards completed so far: from turning over the first card to finishing the last one. */
+    val completedDurationMillis: Long? get() = activeWorkout?.durationMillis
+
     private fun recordCompleted(card: Card?) {
-        if (card !is Card.Exercise) return
-        val session = activeWorkout ?: WorkoutSession(id = System.currentTimeMillis(), date = LocalDate.now())
-        activeWorkout = session.plus(card).also(storage::saveActiveWorkout)
+        if (card == null) return
+        val now = System.currentTimeMillis()
+        val startedAt = deckStartedAt ?: now
+        val session = activeWorkout ?: WorkoutSession(
+            id = startedAt,
+            date = Instant.ofEpochMilli(startedAt).atZone(ZoneId.systemDefault()).toLocalDate(),
+            deck = deckConfig,
+        )
+        activeWorkout = session.plus(card, completedAt = now).also(storage::saveActiveWorkout)
     }
 
     private fun finishWorkout() {
