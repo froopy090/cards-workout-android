@@ -22,6 +22,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -30,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cardsworkout.model.Card
 import com.example.cardsworkout.model.formatDuration
+import kotlinx.coroutines.delay
 
 @Composable
 fun DrawScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
@@ -53,6 +59,9 @@ fun DrawScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
             TextButton(onClick = vm::requestEndWorkout) { Text("End workout") }
         }
 
+        val startedAt = vm.deckStartedAt
+        if (startedAt != null && !vm.finished) ElapsedClock(startedAt)
+
         Box(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentAlignment = Alignment.Center,
@@ -66,6 +75,25 @@ fun DrawScreen(vm: WorkoutViewModel, modifier: Modifier = Modifier) {
     }
 
     if (vm.confirmingEarlyEnd) EarlyEndDialog(vm)
+}
+
+/** Time since the first card was turned over, updated every second while the deck is being played. */
+@Composable
+private fun ElapsedClock(startedAt: Long) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(startedAt) {
+        while (true) {
+            now = System.currentTimeMillis()
+            // Wake just after the next whole second so the display never lags or skips a second.
+            delay(1000 - (now - startedAt).mod(1000L) + 5)
+        }
+    }
+    Text(
+        formatDuration(now - startedAt),
+        style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 4.dp),
+    )
 }
 
 @Composable

@@ -57,8 +57,9 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
 
     /** Cards completed in this deck so far; null until the first one. */
     private var activeWorkout: WorkoutSession? = null
-    /** When the first card of this deck was turned over, in epoch millis; null before that. */
-    private var deckStartedAt: Long? = null
+    /** When the first card of this deck was turned over, in epoch millis; null before that. Drives the live clock. */
+    var deckStartedAt by mutableStateOf<Long?>(null)
+        private set
     /** The setup the deck being drawn was built from. */
     private var deckConfig: DeckConfig? = null
     /** How long the deck just finished took, shown on the Deck complete panel. */
