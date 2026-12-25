@@ -27,3 +27,7 @@ Requires Android Studio (or the Android SDK) and JDK 11+. Runs on Android 7.0 (A
 ## Tech
 
 Kotlin, Jetpack Compose, Material 3. Data is stored locally on the device; there is no account or network access.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
