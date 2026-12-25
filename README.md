@@ -14,7 +14,9 @@ Pick your exercises, and each one adds a 13-card set (2–10, J/Q/K = 10 reps, A
 
 ## Building
 
-Requires Android Studio (or the Android SDK) and JDK 11+. Min SDK 24, target SDK 36.
+There is no release build yet. To use the app, build it yourself and install it on your phone: open the project in Android Studio, connect your phone (with USB debugging enabled), and press Run. Or use the commands below.
+
+Requires Android Studio (or the Android SDK) and JDK 11+. Runs on Android 7.0 (API 24) and up.
 
 ```bash
 ./gradlew assembleDebug        # build a debug APK
